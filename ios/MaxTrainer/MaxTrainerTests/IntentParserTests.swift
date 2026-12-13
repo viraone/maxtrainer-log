@@ -52,6 +52,7 @@ final class IntentParserTests: XCTestCase {
 
     func testFastPathGo() {
         for phrase in ["let's go baby", "let’s go baby", "go", "ready", "I'm ready",
+                       "start recording", "ok start recording", "start recording me", "record me",
                        "here we go", "let's do this"] {
             XCTAssertEqual(IntentParser.fastPath(phrase), .go, phrase)
         }
@@ -195,11 +196,11 @@ final class IntentParserTests: XCTestCase {
     }
 
     func testRecordingCommands() {
-        XCTAssertEqual(IntentParser.fastPath("ok start recording"), .startRecording)
-        XCTAssertEqual(IntentParser.parse("ok start recording"), .startRecording)
-        XCTAssertEqual(IntentParser.fastPath("start recording"), .startRecording)
-        XCTAssertEqual(IntentParser.fastPath("start recording me"), .startRecording)
-        XCTAssertEqual(IntentParser.fastPath("okay record me"), .startRecording)
+        XCTAssertEqual(IntentParser.fastPath("ok start recording"), .go)
+        XCTAssertEqual(IntentParser.parse("ok start recording"), .go)
+        XCTAssertEqual(IntentParser.fastPath("start recording"), .go)
+        XCTAssertEqual(IntentParser.fastPath("start recording me"), .go)
+        XCTAssertEqual(IntentParser.fastPath("okay record me"), .go)
 
         for phrase in ["stop recording", "ok stop recording", "stop the recording", "stop the video",
                        "stop the set", "stop the workout", "end the set", "stop the timer",

@@ -26,7 +26,6 @@ final class ExerciseLibraryTests: XCTestCase {
             switch guide.defaultMode {
             case .timed(let s): XCTAssertGreaterThan(s, 0, "\(guide.name): bad timed amount")
             case .reps(let r): XCTAssertGreaterThan(r ?? 0, 0, "\(guide.name): bad reps amount")
-            case .open: XCTFail("\(guide.name): library guides should not be open-ended")
             }
         }
     }

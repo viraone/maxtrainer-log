@@ -189,21 +189,26 @@ final class TrainerEngineTests: XCTestCase {
         done(engine)
     }
 
-    func testStartRecordingWithNoMoveIsFreestyle() async {
+    func testStartRecordingWithNoMoveStillNeedsAMove() async {
         let engine = makeEngine()
         await engine.handle("ok start recording")
 
-        XCTAssertEqual(engine.plan?.name, "Freestyle")
-        XCTAssertEqual(engine.plan?.mode, .open)
+        XCTAssertNil(engine.plan)
+        XCTAssertEqual(engine.phase, .idle)
+        XCTAssertTrue(engine.store.sets.isEmpty)
+        XCTAssertTrue(engine.maxLine.contains("Tell me the move first"))
+        done(engine)
+    }
+
+    func testStartRecordingWithAPlanStartsTheSet() async {
+        let engine = makeEngine()
+        await engine.handle("planks thirty seconds")
+        await engine.handle("ok start recording")
+
+        XCTAssertEqual(engine.plan?.name, "Planks")
         XCTAssertEqual(engine.phase, .active)
-        XCTAssertTrue(engine.maxLine.contains("Recording. Set 1"))
 
-        await engine.handle("stop recording")
-
-        XCTAssertEqual(engine.store.sets.count, 1)
-        XCTAssertEqual(engine.store.sets.first?.exercise, "Freestyle")
-        XCTAssertGreaterThanOrEqual(engine.store.sets.first?.durationSeconds ?? 0, 1)
-        XCTAssertEqual(engine.phase, .ready)
+        await engine.handle("cancel")
         done(engine)
     }
 

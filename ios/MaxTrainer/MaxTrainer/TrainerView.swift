@@ -145,8 +145,6 @@ struct TrainerView: View {
                     bigClock(engine.remaining, label: plan.name.uppercased())
                 case .reps:
                     elapsedClock(hint: "Say “done” or “I did 12”")
-                case .open:
-                    elapsedClock(hint: "Say “stop recording” when you're done")
                 }
             }
         case .resting:
@@ -352,8 +350,6 @@ struct TrainerView: View {
         case .active:
             if let plan = engine.plan, case .timed = plan.mode {
                 bigButton("STOP", color: .red) { Task { await engine.handle("stop") } }
-            } else if let plan = engine.plan, case .open = plan.mode {
-                bigButton("STOP RECORDING", color: .red) { Task { await engine.handle("stop recording") } }
             } else {
                 bigButton("DONE", color: .green) { Task { await engine.handle("done") } }
             }

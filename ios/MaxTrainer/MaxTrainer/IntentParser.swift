@@ -59,9 +59,8 @@ enum IntentParser {
                             "lets go baby", "go baby", "lets go babe", "lets do this",
                             "im ready baby", "ready baby", "hit it", "lets roll",
                             "ready to go", "im ready to go", "lets start", "lets begin", "ill start", "i will start",
-                            "ill go", "i will go"]
-    static let recordPhrases = ["start recording", "start recording me", "record me", "start the recording",
-                                "start the video", "record this set", "start recording this set"]
+                            "ill go", "i will go", "start recording", "start recording me", "record me",
+                            "start the recording", "start the video", "record this set", "start recording this set"]
     /// These stop the camera but keep the clip and log the set.
     static let finishPhrases = ["stop recording", "stop the recording", "stop the record", "stop the video",
                                 "pause recording", "end the set", "end this set", "finish the set",
@@ -144,7 +143,6 @@ enum IntentParser {
         guard !t.isEmpty else { return nil }
         let stripped = strippingCommandFillers(t)
         guard !stripped.isEmpty else { return nil }
-        if recordPhrases.contains(stripped) { return .startRecording }
         if finishPhrases.contains(stripped) { return .stopRecording }
         if matchesCommand(stripped, stopPhrases) { return .stop }
         if matchesCommand(stripped, donePhrases) { return .done(reps: nil) }
