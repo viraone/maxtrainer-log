@@ -86,8 +86,8 @@ final class AppSettings: ObservableObject {
         uploadClips = defaults.object(forKey: "uploadClips") as? Bool ?? true
     }
 
-    var hasClaude: Bool { !anthropicKey.trimmingCharacters(in: .whitespaces).isEmpty }
-    var hasGitHub: Bool { !githubToken.trimmingCharacters(in: .whitespaces).isEmpty }
+    var hasClaude: Bool { !anthropicKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var hasGitHub: Bool { !githubToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     /// Only tests change this (a hidden defaults key) to talk to a local fake GitHub.
     var githubAPIBase: String { defaults.string(forKey: "githubAPIBase") ?? "https://api.github.com" }

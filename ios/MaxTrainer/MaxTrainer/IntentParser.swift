@@ -57,21 +57,90 @@ enum IntentParser {
     static let goPhrases = ["lets go", "let go", "go", "start", "begin", "start the timer", "start timer",
                             "im ready", "ready", "go go go", "here we go", "and go", "lets do it", "lets go max",
                             "lets go baby", "go baby", "lets go babe", "lets do this", "start recording", "start recording me",
-                            "record me", "start the recording", "im ready baby", "ready baby", "hit it", "lets roll"]
+                            "record me", "start the recording", "im ready baby", "ready baby", "hit it", "lets roll",
+                            "ready to go", "im ready to go", "lets start", "lets begin", "ill start", "i will start",
+                            "ill go", "i will go"]
     static let stopPhrases = ["stop", "cancel", "hold on", "pause", "wait", "stop the timer", "stop timer",
-                              "hold up", "stop stop"]
+                              "hold up", "stop stop", "stop recording", "stop the recording", "stop the record",
+                              "stop the set", "stop this set", "stop the workout", "stop workout", "stop the session",
+                              "stop it", "stop that", "cancel recording", "cancel the recording", "cancel the set",
+                              "cancel this set", "cancel the workout", "cancel this workout", "cancel it",
+                              "end the set", "end this set", "pause recording", "stop the video",
+                              "lets stop", "ill stop", "i will stop"]
     static let donePhrases = ["done", "im done", "finished", "all done", "thats it", "thats all", "im finished",
-                              "complete", "finish"]
+                              "complete", "finish", "i finished", "we finished", "i am done", "iam done",
+                              "i am finished", "ive finished", "ive done", "i have finished", "i have done",
+                              "im all done", "im really done", "im so done", "im finally done", "im totally done",
+                              "im definitely done", "ill finish", "i will finish"]
+
+    /// Small words that can wrap a command without changing it: "ok Max I'm done", "stop please".
+    static let commandPrefixes = ["all right", "alright", "allright", "okay", "ok", "hey", "max", "please", "yes", "yeah",
+                                  "right", "now", "well", "um", "uh", "so", "then", "just", "actually"]
+    static let commandSuffixes = ["right now", "right away", "please", "thanks", "thank you", "max", "now", "ok", "okay", "alright"]
+    /// A command may still be followed by these words: "I'm done with the set", "stop it now".
+    static let commandTailWords: Set<String> = ["with", "the", "this", "that", "it", "my", "set", "sets",
+                                                "workout", "session", "now", "please", "thanks", "thank",
+                                                "you", "max", "ok", "okay", "alright"]
+    /// Words that turn a command into a statement: "not done", "almost done", "I need to go".
+    static let commandBlockers: Set<String> = ["not", "no", "dont", "doesnt", "didnt", "isnt", "arent", "wasnt",
+                                               "werent", "cant", "cannot", "wont", "never", "havent", "hasnt",
+                                               "hadnt", "almost", "nearly", "about", "need", "needs", "wanna",
+                                               "want", "wanting", "gonna", "going", "getting", "gotta", "got",
+                                               "have", "has", "had", "try", "trying", "maybe", "might",
+                                               "should", "could", "would", "yet", "halfway", "partly",
+                                               "sortof", "kindof"]
+    /// Words that must be present for the blocker rule to apply. "start" is deliberately absent:
+    /// "I want to start with planks" is a real plan, not a blocked command.
+    static let blockedCommandWords: Set<String> = ["go", "stop", "done", "finished", "ready", "cancel", "pause"]
+
+    /// Strips the little words around a command: "ok Max I'm done" -> "im done", "stop please" -> "stop".
+    static func strippingCommandFillers(_ text: String) -> String {
+        var out = text
+        var changed = true
+        while changed {
+            changed = false
+            for prefix in commandPrefixes where out == prefix || out.hasPrefix(prefix + " ") {
+                out = String(out.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
+                changed = true
+                break
+            }
+            for suffix in commandSuffixes where out == suffix || out.hasSuffix(" " + suffix) {
+                out = String(out.dropLast(suffix.count)).trimmingCharacters(in: .whitespaces)
+                changed = true
+                break
+            }
+        }
+        return out
+    }
+
+    /// True when a sentence talks about go/stop/done but is negated or hedged, so it must not act.
+    /// Examples: "not done", "almost done", "don't stop", "I need to go", "I'm not ready".
+    static func isBlockedCommand(_ text: String) -> Bool {
+        let words = Set(text.split(separator: " ").map(String.init))
+        guard !words.isDisjoint(with: commandBlockers) else { return false }
+        return !words.isDisjoint(with: blockedCommandWords)
+    }
+
+    /// The text is a command phrase, optionally followed by harmless tail words ("done with the set").
+    static func matchesCommand(_ text: String, _ phrases: [String]) -> Bool {
+        for phrase in phrases {
+            if text == phrase { return true }
+            guard text.hasPrefix(phrase + " ") else { continue }
+            let rest = text.dropFirst(phrase.count + 1).split(separator: " ").map(String.init)
+            if !rest.isEmpty, rest.allSatisfy({ commandTailWords.contains($0) }) { return true }
+        }
+        return false
+    }
 
     static func fastPath(_ raw: String) -> Intent? {
         let t = normalize(raw)
         guard !t.isEmpty else { return nil }
-        func endsWith(_ list: [String]) -> Bool {
-            list.contains { t == $0 || t.hasSuffix(" " + $0) }
-        }
-        if endsWith(goPhrases) { return .go }
-        if endsWith(stopPhrases) { return .stop }
-        if endsWith(donePhrases) { return .done(reps: nil) }
+        let stripped = strippingCommandFillers(t)
+        guard !stripped.isEmpty else { return nil }
+        if matchesCommand(stripped, stopPhrases) { return .stop }
+        if matchesCommand(stripped, donePhrases) { return .done(reps: nil) }
+        // Go is exact: "start my workout" is a library command, not "start" + tail words.
+        if goPhrases.contains(stripped) { return .go }
         return nil
     }
 
@@ -86,6 +155,7 @@ enum IntentParser {
         let words = t.split(separator: " ").map(String.init)
 
         if let fp = fastPath(t) { return fp }
+        if isBlockedCommand(t) { return .unknown }
 
         // Skip to the next move of the circuit
         let nextPhrases = ["next", "skip", "next exercise", "next one", "next move", "skip it", "skip this", "skip this one", "move on", "next please"]

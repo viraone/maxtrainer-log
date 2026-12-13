@@ -141,10 +141,10 @@ final class TrainerEngine: ObservableObject {
         switch intent {
         case .go:
             guard phase == .ready || phase == .resting || (phase == .idle && plan != nil) else { return false }
-        case .stop:
-            guard phase == .active || phase == .countdown || phase == .resting else { return false }
-        case .done:
-            guard phase == .active else { return false }
+        case .stop, .done:
+            // Wait for the silence window to finish the sentence. A partial "I'm done with…" or
+            // "don't stop…" must not end the set while the user is still talking.
+            return false
         default:
             return false
         }

@@ -198,7 +198,7 @@ final class WorkoutLogStore: ObservableObject {
             if updated.count == 1, let s = updated.first { return "Add video: \(s.exercise) set \(s.setNumber ?? 1)" }
             return "Add video to \(updated.count) sets"
         }
-        return "Log \(added.count) sets, update \(updated.count)"
+        return "Log \(added.count) \(added.count == 1 ? "set" : "sets"), update \(updated.count)"
     }
 
     // MARK: - Storage

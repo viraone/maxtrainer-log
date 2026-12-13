@@ -172,14 +172,14 @@ struct ClaudeService {
     private func send(_ partial: [String: Any]) async throws -> String {
         guard settings.hasClaude else { throw ClaudeError.noKey }
         var body = partial
-        let model = settings.model.trimmingCharacters(in: .whitespaces)
+        let model = settings.model.trimmingCharacters(in: .whitespacesAndNewlines)
         body["model"] = model
 
         var req = URLRequest(url: endpoint)
         req.httpMethod = "POST"
         req.timeoutInterval = 40
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue(settings.anthropicKey.trimmingCharacters(in: .whitespaces), forHTTPHeaderField: "x-api-key")
+        req.setValue(settings.anthropicKey.trimmingCharacters(in: .whitespacesAndNewlines), forHTTPHeaderField: "x-api-key")
         req.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
         // Server-side refusal fallbacks: supported on the Opus / Sonnet 5.5 / Fable families only.
         if model.hasPrefix("claude-opus") || model.hasPrefix("claude-fable") || model == "claude-sonnet-5-5" {

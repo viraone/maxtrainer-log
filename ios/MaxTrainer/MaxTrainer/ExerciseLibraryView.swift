@@ -24,7 +24,8 @@ struct ExerciseLibraryView: View {
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search \(library.all.count) exercises")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .navigationDestination(for: String.self) { id in
-                GroupExercisesView(groupID: id, onOpen: { guide = $0 }, onWorkout: startWorkout(id))
+                GroupExercisesView(groupID: id, onOpen: { guide = $0 }, onWorkout: startWorkout(id),
+                                   onDone: { dismiss() })
             }
         }
         .sheet(item: $guide) { g in
@@ -129,6 +130,8 @@ struct GroupExercisesView: View {
     let groupID: String
     let onOpen: (ExerciseGuide) -> Void
     let onWorkout: () -> Void
+    /// Closes the whole library sheet; the group screen needs its own Done button.
+    let onDone: () -> Void
     @ObservedObject private var mine = MyMoves.shared
     @State private var equipment: String?
 
@@ -169,12 +172,13 @@ struct GroupExercisesView: View {
         .navigationTitle(Muscles.title(groupID))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
                 Menu {
                     Button { mine.add(ExerciseLibrary.shared.featured(in: groupID).map(\.name)) } label: {
                         Label("Star the top picks", systemImage: "star")
                     }
                 } label: { Image(systemName: "ellipsis.circle") }
+                Button("Done", action: onDone)
             }
         }
     }

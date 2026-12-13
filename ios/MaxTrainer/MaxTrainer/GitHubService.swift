@@ -35,7 +35,7 @@ struct GitHubService {
         var req = URLRequest(url: comps.url!)
         req.httpMethod = method
         req.timeoutInterval = 30
-        req.setValue("Bearer \(settings.githubToken.trimmingCharacters(in: .whitespaces))", forHTTPHeaderField: "Authorization")
+        req.setValue("Bearer \(settings.githubToken.trimmingCharacters(in: .whitespacesAndNewlines))", forHTTPHeaderField: "Authorization")
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         req.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
         req.setValue("MaxTrainer-iOS", forHTTPHeaderField: "User-Agent")
