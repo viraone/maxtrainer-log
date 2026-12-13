@@ -50,3 +50,46 @@ targets:
         INFOPLIST_FILE: MaxTrainer/Info.plist
         ENABLE_USER_SCRIPT_SANDBOXING: true
         SWIFT_STRICT_CONCURRENCY: minimal
+  MaxTrainerTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: MaxTrainerTests
+    dependencies:
+      - target: MaxTrainer
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.viraone.maxtrainer.tests
+        GENERATE_INFOPLIST_FILE: true
+        SWIFT_VERSION: "5.0"
+        IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+  MaxTrainerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: MaxTrainerUITests
+    dependencies:
+      - target: MaxTrainer
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.viraone.maxtrainer.uitests
+        GENERATE_INFOPLIST_FILE: true
+        TEST_TARGET_NAME: MaxTrainer
+        SWIFT_VERSION: "5.0"
+        IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+schemes:
+  MaxTrainer:
+    build:
+      targets:
+        MaxTrainer: all
+        MaxTrainerTests: [test]
+        MaxTrainerUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      environmentVariables:
+        MAXTRAINER_TEST_MEMORY_KEYCHAIN: "1"
+      targets:
+        - MaxTrainerTests
+        - MaxTrainerUITests
