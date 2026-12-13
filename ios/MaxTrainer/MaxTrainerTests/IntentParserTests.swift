@@ -52,13 +52,13 @@ final class IntentParserTests: XCTestCase {
 
     func testFastPathGo() {
         for phrase in ["let's go baby", "let’s go baby", "go", "ready", "I'm ready",
-                       "start recording", "here we go", "let's do this"] {
+                       "here we go", "let's do this"] {
             XCTAssertEqual(IntentParser.fastPath(phrase), .go, phrase)
         }
     }
 
     func testFastPathStop() {
-        for phrase in ["stop", "cancel", "hold on", "pause", "stop the timer", "stop timer"] {
+        for phrase in ["stop", "cancel", "stop stop", "cancel recording"] {
             XCTAssertEqual(IntentParser.fastPath(phrase), .stop, phrase)
         }
     }
@@ -194,10 +194,21 @@ final class IntentParserTests: XCTestCase {
         }
     }
 
-    func testStopSynonyms() {
-        for phrase in ["stop recording", "stop the recording", "stop the set", "stop the workout",
-                       "stop workout", "cancel the set", "cancel the workout", "stop it",
-                       "stop the video", "stop it now", "okay stop recording"] {
+    func testRecordingCommands() {
+        XCTAssertEqual(IntentParser.fastPath("ok start recording"), .startRecording)
+        XCTAssertEqual(IntentParser.parse("ok start recording"), .startRecording)
+        XCTAssertEqual(IntentParser.fastPath("start recording"), .startRecording)
+        XCTAssertEqual(IntentParser.fastPath("start recording me"), .startRecording)
+        XCTAssertEqual(IntentParser.fastPath("okay record me"), .startRecording)
+
+        for phrase in ["stop recording", "ok stop recording", "stop the recording", "stop the video",
+                       "stop the set", "stop the workout", "end the set", "stop the timer",
+                       "hold on", "pause", "wait"] {
+            XCTAssertEqual(IntentParser.fastPath(phrase), .stopRecording, phrase)
+            XCTAssertEqual(IntentParser.parse(phrase), .stopRecording, phrase)
+        }
+
+        for phrase in ["stop", "ok stop", "cancel", "cancel recording", "cancel the set", "cancel it"] {
             XCTAssertEqual(IntentParser.fastPath(phrase), .stop, phrase)
             XCTAssertEqual(IntentParser.parse(phrase), .stop, phrase)
         }

@@ -43,6 +43,9 @@ final class TrainerEngine: ObservableObject {
     private var timerTask: Task<Void, Never>?
     private var awaitingRepCount = false
     private var midSetFrame: Data?
+    /// A set whose clip is already kept but whose rep count Max is still waiting for.
+    private var pendingRepSetID: String?
+    private var pendingRepFrame: Data?
     private var peekTask: Task<Void, Never>?
     private var watchdogTask: Task<Void, Never>?
     private var cancellables = Set<AnyCancellable>()
@@ -104,7 +107,13 @@ final class TrainerEngine: ObservableObject {
         if voice.isSpeaking { return "Max is talking" }
         if isThinking { return "Thinking…" }
         switch phase {
-        case .active: return plan.map { if case .timed = $0.mode { return "Timer running" } else { return "Say “done” when you finish" } } ?? "Go"
+        case .active:
+            guard let plan else { return "Go" }
+            switch plan.mode {
+            case .timed: return "Timer running"
+            case .open: return "Recording"
+            case .reps: return "Say “done” when you finish"
+            }
         case .countdown: return "Get ready"
         case .resting: return "Resting"
         case .ready: return listener.isListening ? "Say “let's go baby”" : "Ready"
@@ -141,7 +150,7 @@ final class TrainerEngine: ObservableObject {
         switch intent {
         case .go:
             guard phase == .ready || phase == .resting || (phase == .idle && plan != nil) else { return false }
-        case .stop, .done:
+        case .stop, .done, .startRecording, .stopRecording:
             // Wait for the silence window to finish the sentence. A partial "I'm done with…" or
             // "don't stop…" must not end the set while the user is still talking.
             return false
@@ -190,6 +199,7 @@ final class TrainerEngine: ObservableObject {
             }
             timerTask?.cancel()
             awaitingRepCount = false
+            clearPendingReps()
             let heardName = exercise.map(IntentParser.titleCase) ?? plan?.name
             guard let heardName else {
                 await say("Tap a move, or tell me its name and the amount.")
@@ -225,17 +235,24 @@ final class TrainerEngine: ObservableObject {
             guard phase == .ready || phase == .idle || phase == .resting else { return }
             timerTask?.cancel()
             awaitingRepCount = false
+            clearPendingReps()
             await runSet()
+
+        case .startRecording:
+            await startRecordingSet()
 
         case .done(let reps):
             if phase == .active, let plan {
                 switch plan.mode {
                 case .reps(let target): await finishRepSet(reps: reps ?? target)
                 case .timed: await finishTimedEarly()
+                case .open: await finishOpenSet()
                 }
             } else if awaitingRepCount, let reps {
                 awaitingRepCount = false
-                await logSet(reps: reps, seconds: nil)
+                await addRepsToPendingSet(reps)
+            } else if awaitingRepCount {
+                await say("How many reps did you do?")
             } else if !sessionSets.isEmpty {
                 await endSession()
             } else {
@@ -245,13 +262,14 @@ final class TrainerEngine: ObservableObject {
         case .number(let n):
             if awaitingRepCount {
                 awaitingRepCount = false
-                await logSet(reps: n, seconds: nil)
+                await addRepsToPendingSet(n)
             } else if phase == .active, let plan, case .reps = plan.mode {
                 await finishRepSet(reps: n)
             } else if phase == .ready, var p = plan {
                 switch p.mode {
                 case .timed: p.mode = .timed(seconds: n); plan = p; await say("Okay. Tell me when you're set.")
                 case .reps: p.mode = .reps(target: n); plan = p; await say("Okay. Tell me when you're set.")
+                case .open: p.mode = .reps(target: n); plan = p; await say("Okay. Tell me when you're set.")
                 }
             } else {
                 await say("Tell me the move for that number.")
@@ -267,15 +285,23 @@ final class TrainerEngine: ObservableObject {
             p.setsRemaining += n
             plan = p
             phase = .ready
+            clearPendingReps()
             await say("Okay, added to the plan. Tell me when to start recording you.")
 
         case .stop:
+            if awaitingRepCount {
+                // The clip was already kept by stop-recording; cancelling only skips the rep count.
+                awaitingRepCount = false
+                clearPendingReps()
+                await say("Okay. I kept the set without a rep count.")
+                return
+            }
             switch phase {
             case .active, .countdown:
                 timerTask?.cancel()
                 dropRecording()
                 phase = .ready
-                await say("Stopped. Tell me when to start recording you again, or what you want to do.")
+                await say("Stopped and threw that one away. Tell me when to start recording you again, or what you want to do.")
             case .resting:
                 timerTask?.cancel()
                 phase = .ready
@@ -283,6 +309,9 @@ final class TrainerEngine: ObservableObject {
             default:
                 break
             }
+
+        case .stopRecording:
+            await finishRecording()
 
         case .rest(let seconds):
             guard phase != .active, phase != .countdown else { return }
@@ -377,6 +406,7 @@ final class TrainerEngine: ObservableObject {
         guard let first = steps.first else { return }
         timerTask?.cancel()
         awaitingRepCount = false
+        clearPendingReps()
         routineSteps = steps
         routineIndex = 0
         plan = first
@@ -445,17 +475,18 @@ final class TrainerEngine: ObservableObject {
 
     // MARK: - Running a set
 
-    private func runSet() async {
+    private func runSet(forceRecording: Bool = false) async {
         guard let p = plan else { return }
         let setNumber = p.setsDone + 1
         phase = .countdown
         midSetFrame = nil
+        clearPendingReps()
         elapsed = 0
         if case .timed(let s) = p.mode { remaining = s }
         // The camera comes on only now, while Max counts down, so nothing is shown or recorded before the user says go.
-        if needsCamera {
+        if needsCamera || forceRecording {
             peekTask?.cancel(); peekTask = nil
-            let wantsClip = settings.recordSets
+            let wantsClip = settings.recordSets || forceRecording
             Task { [weak self] in
                 guard let self else { return }
                 await self.camera.start(front: self.camera.isFront)
@@ -473,6 +504,8 @@ final class TrainerEngine: ObservableObject {
             timerTask = Task { [weak self] in await self?.runTimer(total: total) }
         case .reps:
             timerTask = Task { [weak self] in await self?.runRepClock() }
+        case .open:
+            timerTask = Task { [weak self] in await self?.runOpenClock() }
         }
     }
 
@@ -517,6 +550,15 @@ final class TrainerEngine: ObservableObject {
         }
     }
 
+    /// Freestyle recording: no timer and no rep target; the user says when to stop.
+    private func runOpenClock() async {
+        let start = Date()
+        while !Task.isCancelled {
+            elapsed = Int(Date().timeIntervalSince(start))
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+    }
+
     private func finishTimedSet(seconds: Int) async {
         timerTask = nil
         await say("Time!")
@@ -526,15 +568,9 @@ final class TrainerEngine: ObservableObject {
     private func finishTimedEarly() async {
         timerTask?.cancel()
         timerTask = nil
-        let done = elapsed
-        if done >= 3 {
-            await say("Okay, stopping at \(done) seconds.")
-            await logSet(reps: nil, seconds: done)
-        } else {
-            dropRecording()
-            phase = .ready
-            await say("Cancelled. Tell me when to start recording you.")
-        }
+        let done = max(1, elapsed)
+        await say("Okay, stopping at \(done) seconds.")
+        await logSet(reps: nil, seconds: done)
     }
 
     private func finishRepSet(reps: Int?) async {
@@ -543,10 +579,117 @@ final class TrainerEngine: ObservableObject {
         if let reps {
             await logSet(reps: reps, seconds: nil)
         } else {
-            phase = .ready
-            awaitingRepCount = true
-            await say("Nice. How many reps?")
+            await stopCameraAndAskForReps()
         }
+    }
+
+    /// A freestyle or stopped timed set: keep what was recorded and log its duration.
+    private func finishOpenSet() async {
+        timerTask?.cancel()
+        timerTask = nil
+        let done = max(1, elapsed)
+        await say("Stopped recording. \(done) seconds.")
+        await logSet(reps: nil, seconds: done)
+    }
+
+    /// "Stop recording": camera off now, clip kept, set logged. Only plain stop/cancel throw a set away.
+    private func finishRecording() async {
+        guard phase == .active || phase == .countdown else {
+            dropRecording()
+            await say("Not recording right now.")
+            return
+        }
+        timerTask?.cancel()
+        timerTask = nil
+        guard let p = plan else { return }
+        switch p.mode {
+        case .timed:
+            let done = max(1, elapsed)
+            await say("Stopped recording. \(done) seconds.")
+            await logSet(reps: nil, seconds: done)
+        case .reps(let target):
+            if let target {
+                await logSet(reps: target, seconds: nil)
+            } else {
+                await stopCameraAndAskForReps()
+            }
+        case .open:
+            await finishOpenSet()
+        }
+    }
+
+    /// Stops the camera and keeps the clip, then asks for the count. The set is already logged, so the
+    /// video survives even if no count ever comes.
+    private func stopCameraAndAskForReps() async {
+        guard let p = plan else { return }
+        let url: URL? = await withCheckedContinuation { continuation in
+            camera.stopRecording(keep: true) { continuation.resume(returning: $0) }
+        }
+        peekTask?.cancel(); peekTask = nil
+        camera.stop()
+
+        var done = p
+        done.setsDone += 1
+        done.setsRemaining = max(0, done.setsRemaining - 1)
+        plan = done
+
+        var set = WorkoutSet(exercise: done.name, reps: nil, durationSeconds: nil,
+                             setNumber: done.setsDone, timestamp: WorkoutSet.isoNow())
+        set.summary = "\(done.name): set recorded."
+        store.append(set)
+        sessionSets.append(set)
+        pendingRepSetID = set.id
+        pendingRepFrame = midSetFrame
+        midSetFrame = nil
+        phase = .ready
+        awaitingRepCount = true
+        if let url {
+            Task { await self.clipFinished(url, for: set.id) }
+        }
+        await say("How many reps?")
+    }
+
+    /// The count arrived after stop-recording: fill it into the set that is already logged.
+    private func addRepsToPendingSet(_ reps: Int) async {
+        guard let id = pendingRepSetID else {
+            await logSet(reps: reps, seconds: nil)
+            return
+        }
+        pendingRepSetID = nil
+        let frame = pendingRepFrame
+        pendingRepFrame = nil
+        guard let i = sessionSets.firstIndex(where: { $0.id == id }) else { return }
+        sessionSets[i].reps = reps
+        sessionSets[i].summary = "\(sessionSets[i].exercise): \(reps) reps."
+        sessionSets[i].synced = false
+        let updated = sessionSets[i]
+        store.update(updated)
+        await say("Got it. \(reps) reps.")
+        if let p = plan, p.setsRemaining == 0, routineIndex != nil {
+            await advanceRoutine(skipped: false)
+        }
+        Task { await feedbackAndSync(set: updated, frame: frame) }
+    }
+
+    private func clearPendingReps() {
+        pendingRepSetID = nil
+        pendingRepFrame = nil
+    }
+
+    private func startRecordingSet() async {
+        guard phase != .active, phase != .countdown else {
+            await say("Already recording.")
+            return
+        }
+        timerTask?.cancel()
+        awaitingRepCount = false
+        clearPendingReps()
+        if plan == nil || plan?.setsRemaining == 0 {
+            plan = ExercisePlan(name: "Freestyle", mode: .open, setsRemaining: 1)
+            routineIndex = nil
+        }
+        phase = .ready
+        await runSet(forceRecording: true)
     }
 
     private func logSet(reps: Int?, seconds: Int?) async {
@@ -645,6 +788,7 @@ final class TrainerEngine: ObservableObject {
         routineIndex = nil
         phase = .idle
         awaitingRepCount = false
+        clearPendingReps()
         let sets = sessionSets
         guard !sets.isEmpty else {
             await say("Nothing logged yet. Tell me the move whenever you want.")
@@ -695,6 +839,7 @@ final class TrainerEngine: ObservableObject {
             await say("Ask me for the guided workout and I'll run it.")
             return
         }
+        clearPendingReps()
         let finished = plan?.name ?? "that one"
         let next = i + 1
         if next < routineSteps.count {
@@ -717,6 +862,10 @@ final class TrainerEngine: ObservableObject {
         switch mode {
         case .timed(let s): await apply(.plan(exercise: name, reps: nil, seconds: s, sets: sets), raw: name)
         case .reps(let r): await apply(.plan(exercise: name, reps: r, seconds: nil, sets: sets), raw: name)
+        case .open:
+            plan = ExercisePlan(name: name, mode: .open, setsRemaining: sets)
+            phase = .ready
+            await say("Okay. Tell me when to start recording you.")
         }
     }
 

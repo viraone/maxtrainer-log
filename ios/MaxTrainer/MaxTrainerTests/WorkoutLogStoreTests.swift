@@ -276,6 +276,30 @@ final class WorkoutLogStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testSyncUpdatesARepCountOnAnExistingEntry() async throws {
+        let timestamp = "2026-10-24T19:57:30Z"
+        let existing: [String: Any] = ["exercise": "Banana", "timestamp": timestamp,
+                                       "summary": "Banana: set recorded.",
+                                       "cues": [], "improvements": []]
+        let server = try start { request in
+            request.method == "GET" ? .json(self.remoteFile([existing])) : .json([:])
+        }
+        let store = WorkoutLogStore(directory: temp)
+        let set = WorkoutSet(exercise: "Banana", reps: 12, durationSeconds: nil,
+                             setNumber: 1, timestamp: timestamp)
+        store.append(set)
+
+        let ok = await store.sync()
+
+        XCTAssertTrue(ok)
+        let list = try XCTUnwrap(putWorkouts(try XCTUnwrap(server.requests.last)))
+        XCTAssertEqual(list.first?["reps"] as? Int, 12, "the rep count added after the stop must reach GitHub")
+        XCTAssertEqual(list.first?["set_number"] as? Int, 1)
+        let body = try XCTUnwrap(putJSON(try XCTUnwrap(server.requests.last)))
+        XCTAssertEqual(body["message"] as? String, "Update 1 set")
+    }
+
+    @MainActor
     func testSyncCreatesTheFileWhenItDoesNotExist() async throws {
         let server = try start { request in
             request.method == "GET" ? .init(status: 404, body: Data()) : .json([:])

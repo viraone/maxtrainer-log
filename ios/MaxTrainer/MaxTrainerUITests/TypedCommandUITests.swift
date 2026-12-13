@@ -46,7 +46,25 @@ final class TypedCommandUITests: XCTestCase {
         XCTAssertTrue(app.buttons["STOP"].exists, "“I'm almost done” must not stop the set")
         type("stop recording", in: app)
         XCTAssertTrue(waitFor(app.buttons["LET'S GO BABY"]))
-        XCTAssertTrue(app.staticTexts["Stopped. Tell me when to start recording you again, or what you want to do."].exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Logged'")).firstMatch.exists)
+    }
+
+    func testStartRecordingWithNoMoveLogsFreestyle() {
+        let app = launchApp(["-debugPins", ""])
+        app.buttons["Keyboard"].tap()
+
+        type("ok start recording", in: app)
+        XCTAssertTrue(waitFor(app.staticTexts["Freestyle"]))
+        XCTAssertTrue(app.staticTexts["recording"].exists)
+        XCTAssertTrue(waitFor(app.buttons["STOP RECORDING"]))
+
+        type("stop recording", in: app)
+        XCTAssertTrue(waitFor(app.buttons["LET'S GO BABY"]))
+
+        app.buttons["list.bullet.rectangle"].tap()
+        XCTAssertTrue(waitFor(app.navigationBars["Workout log"]))
+        XCTAssertTrue(waitFor(app.staticTexts["Freestyle"]))
+        app.buttons["Done"].tap()
     }
 
     func testATypedSetLandsInTheLog() {

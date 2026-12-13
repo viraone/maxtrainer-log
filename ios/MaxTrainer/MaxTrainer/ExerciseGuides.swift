@@ -33,6 +33,7 @@ struct ExerciseGuide: Identifiable, Equatable {
         case .timed(let s): return "\(s) seconds"
         case .reps(let r?): return "\(r) reps"
         case .reps(nil): return "a set"
+        case .open: return "a set"
         }
     }
 
@@ -42,6 +43,7 @@ struct ExerciseGuide: Identifiable, Equatable {
         case .timed(let s): return "\(name) · \(s)s"
         case .reps(let r?): return "\(name) · \(r)"
         case .reps(nil): return name
+        case .open: return name
         }
     }
 

@@ -58,6 +58,7 @@ struct WorkoutSet: Codable, Identifiable, Equatable {
     }
 
     static func spokenDuration(_ s: Int) -> String {
+        if s == 1 { return "1 second" }
         if s >= 60 && s % 60 == 0 {
             let m = s / 60
             return m == 1 ? "one minute" : "\(m) minutes"
@@ -76,6 +77,8 @@ struct WorkoutSet: Codable, Identifiable, Equatable {
 enum SetMode: Equatable {
     case timed(seconds: Int)
     case reps(target: Int?)
+    /// Record until the user says stop; the set is logged with its duration.
+    case open
 }
 
 struct ExercisePlan: Equatable {
@@ -90,6 +93,7 @@ struct ExercisePlan: Equatable {
         case .timed(let s): return "\(WorkoutSet.spokenDuration(s)) of \(name)"
         case .reps(let t?): return "\(t) \(name)"
         case .reps(nil): return name
+        case .open: return name
         }
     }
 
@@ -98,6 +102,7 @@ struct ExercisePlan: Equatable {
         case .timed(let s): return "\(s)s"
         case .reps(let t?): return "\(t) reps"
         case .reps(nil): return "reps"
+        case .open: return "recording"
         }
     }
 }
@@ -121,6 +126,10 @@ enum Intent: Equatable {
     case startRoutine
     /// Skip to the next move of the circuit.
     case next
+    /// "Start recording": start the camera now, even with no move chosen (Freestyle).
+    case startRecording
+    /// "Stop recording": stop the camera, keep the clip and log the set.
+    case stopRecording
     /// "How do I do bicycle crunches?" — show and read the guide (nil = the current move).
     case explain(String?)
     /// "Show me chest exercises": open the library, at a muscle group when one was named.

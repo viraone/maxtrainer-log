@@ -56,17 +56,23 @@ enum IntentParser {
 
     static let goPhrases = ["lets go", "let go", "go", "start", "begin", "start the timer", "start timer",
                             "im ready", "ready", "go go go", "here we go", "and go", "lets do it", "lets go max",
-                            "lets go baby", "go baby", "lets go babe", "lets do this", "start recording", "start recording me",
-                            "record me", "start the recording", "im ready baby", "ready baby", "hit it", "lets roll",
+                            "lets go baby", "go baby", "lets go babe", "lets do this",
+                            "im ready baby", "ready baby", "hit it", "lets roll",
                             "ready to go", "im ready to go", "lets start", "lets begin", "ill start", "i will start",
                             "ill go", "i will go"]
-    static let stopPhrases = ["stop", "cancel", "hold on", "pause", "wait", "stop the timer", "stop timer",
-                              "hold up", "stop stop", "stop recording", "stop the recording", "stop the record",
-                              "stop the set", "stop this set", "stop the workout", "stop workout", "stop the session",
-                              "stop it", "stop that", "cancel recording", "cancel the recording", "cancel the set",
-                              "cancel this set", "cancel the workout", "cancel this workout", "cancel it",
-                              "end the set", "end this set", "pause recording", "stop the video",
-                              "lets stop", "ill stop", "i will stop"]
+    static let recordPhrases = ["start recording", "start recording me", "record me", "start the recording",
+                                "start the video", "record this set", "start recording this set"]
+    /// These stop the camera but keep the clip and log the set.
+    static let finishPhrases = ["stop recording", "stop the recording", "stop the record", "stop the video",
+                                "pause recording", "end the set", "end this set", "finish the set",
+                                "finish this set", "stop the set", "stop this set", "stop my set",
+                                "stop the workout", "stop workout", "stop my workout", "stop the session",
+                                "stop the timer", "stop timer", "stop it", "stop that",
+                                "hold on", "hold up", "pause", "wait"]
+    /// Only these throw the recording away.
+    static let stopPhrases = ["stop", "stop stop", "cancel", "cancel recording", "cancel the recording",
+                              "cancel the set", "cancel this set", "cancel the workout", "cancel this workout",
+                              "cancel it", "cancel that", "lets stop", "ill stop", "i will stop"]
     static let donePhrases = ["done", "im done", "finished", "all done", "thats it", "thats all", "im finished",
                               "complete", "finish", "i finished", "we finished", "i am done", "iam done",
                               "i am finished", "ive finished", "ive done", "i have finished", "i have done",
@@ -91,7 +97,8 @@ enum IntentParser {
                                                "sortof", "kindof"]
     /// Words that must be present for the blocker rule to apply. "start" is deliberately absent:
     /// "I want to start with planks" is a real plan, not a blocked command.
-    static let blockedCommandWords: Set<String> = ["go", "stop", "done", "finished", "ready", "cancel", "pause"]
+    static let blockedCommandWords: Set<String> = ["go", "stop", "done", "finished", "ready", "cancel", "pause",
+                                                   "record", "recording"]
 
     /// Strips the little words around a command: "ok Max I'm done" -> "im done", "stop please" -> "stop".
     static func strippingCommandFillers(_ text: String) -> String {
@@ -137,6 +144,8 @@ enum IntentParser {
         guard !t.isEmpty else { return nil }
         let stripped = strippingCommandFillers(t)
         guard !stripped.isEmpty else { return nil }
+        if recordPhrases.contains(stripped) { return .startRecording }
+        if finishPhrases.contains(stripped) { return .stopRecording }
         if matchesCommand(stripped, stopPhrases) { return .stop }
         if matchesCommand(stripped, donePhrases) { return .done(reps: nil) }
         // Go is exact: "start my workout" is a library command, not "start" + tail words.

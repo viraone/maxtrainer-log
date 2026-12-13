@@ -139,15 +139,15 @@ struct TrainerView: View {
     private var centerPiece: some View {
         switch engine.phase {
         case .active:
-            if let plan = engine.plan, case .timed = plan.mode {
-                bigClock(engine.remaining, label: plan.name.uppercased())
-            } else {
-                VStack(spacing: 6) {
-                    Text(clock(engine.elapsed)).font(.brand(size: 64, .bold)).monospacedDigit()
-                    Text("Say “done” or “I did 12”").font(.brand(.headline)).foregroundStyle(.white.opacity(0.85))
+            if let plan = engine.plan {
+                switch plan.mode {
+                case .timed:
+                    bigClock(engine.remaining, label: plan.name.uppercased())
+                case .reps:
+                    elapsedClock(hint: "Say “done” or “I did 12”")
+                case .open:
+                    elapsedClock(hint: "Say “stop recording” when you're done")
                 }
-                .foregroundStyle(.white)
-                .shadow(radius: 8)
             }
         case .resting:
             bigClock(engine.remaining, label: "REST")
@@ -169,6 +169,15 @@ struct TrainerView: View {
                 .animation(.easeOut(duration: 0.15), value: seconds)
         }
         .shadow(color: .black.opacity(0.6), radius: 14)
+    }
+
+    private func elapsedClock(hint: String) -> some View {
+        VStack(spacing: 6) {
+            Text(clock(engine.elapsed)).font(.brand(size: 64, .bold)).monospacedDigit()
+            Text(hint).font(.brand(.headline)).foregroundStyle(.white.opacity(0.85))
+        }
+        .foregroundStyle(.white)
+        .shadow(radius: 8)
     }
 
     private func clock(_ s: Int) -> String {
@@ -343,6 +352,8 @@ struct TrainerView: View {
         case .active:
             if let plan = engine.plan, case .timed = plan.mode {
                 bigButton("STOP", color: .red) { Task { await engine.handle("stop") } }
+            } else if let plan = engine.plan, case .open = plan.mode {
+                bigButton("STOP RECORDING", color: .red) { Task { await engine.handle("stop recording") } }
             } else {
                 bigButton("DONE", color: .green) { Task { await engine.handle("done") } }
             }

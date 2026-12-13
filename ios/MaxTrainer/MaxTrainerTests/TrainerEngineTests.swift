@@ -82,7 +82,9 @@ final class TrainerEngineTests: XCTestCase {
         await engine.handle("go")
 
         await engine.handle("done")
-        XCTAssertTrue(engine.sessionSets.isEmpty, "the set must wait for the rep count")
+        XCTAssertEqual(engine.store.sets.count, 1, "the set is logged before the count arrives")
+        XCTAssertNil(engine.store.sets[0].reps)
+        XCTAssertTrue(engine.maxLine.contains("How many reps?"))
         XCTAssertEqual(engine.phase, .ready)
 
         await engine.handle("12")
@@ -116,7 +118,92 @@ final class TrainerEngineTests: XCTestCase {
 
         XCTAssertTrue(engine.store.sets.isEmpty)
         XCTAssertEqual(engine.phase, .ready)
-        XCTAssertTrue(engine.maxLine.hasPrefix("Stopped."))
+        XCTAssertTrue(engine.maxLine.contains("threw that one away"))
+        done(engine)
+    }
+
+    func testCancelAlsoThrowsTheSetAway() async {
+        let engine = makeEngine()
+        await engine.handle("planks thirty seconds")
+        await engine.handle("go")
+        await engine.handle("cancel")
+
+        XCTAssertTrue(engine.store.sets.isEmpty)
+        XCTAssertEqual(engine.phase, .ready)
+        done(engine)
+    }
+
+    func testDoneOnATimedSetKeepsEvenAShortSet() async {
+        let engine = makeEngine()
+        await engine.handle("planks thirty seconds")
+        await engine.handle("go")
+        await engine.handle("done")
+
+        XCTAssertEqual(engine.store.sets.count, 1)
+        XCTAssertGreaterThanOrEqual(engine.store.sets.first?.durationSeconds ?? 0, 1)
+        XCTAssertEqual(engine.phase, .ready)
+        done(engine)
+    }
+
+    func testStopRecordingLogsATimedSetInsteadOfThrowingItAway() async {
+        let engine = makeEngine()
+        await engine.handle("planks thirty seconds")
+        await engine.handle("go")
+        XCTAssertEqual(engine.phase, .active)
+
+        await engine.handle("stop recording")
+
+        XCTAssertEqual(engine.store.sets.count, 1)
+        XCTAssertEqual(engine.store.sets.first?.exercise, "Planks")
+        XCTAssertGreaterThanOrEqual(engine.store.sets.first?.durationSeconds ?? 0, 1)
+        XCTAssertEqual(engine.phase, .ready)
+        done(engine)
+    }
+
+    func testStopRecordingLogsTargetReps() async {
+        let engine = makeEngine()
+        await engine.handle("one set of five push-ups")
+        await engine.handle("go")
+        await engine.handle("stop recording")
+
+        XCTAssertEqual(engine.store.sets.count, 1)
+        XCTAssertEqual(engine.store.sets.first?.reps, 5)
+        XCTAssertEqual(engine.phase, .ready)
+        done(engine)
+    }
+
+    func testStopRecordingWithoutATargetAsksForRepsAndKeepsTheSet() async {
+        let engine = makeEngine()
+        await engine.handle("do banana")
+        await engine.handle("go")
+        await engine.handle("stop recording")
+
+        XCTAssertEqual(engine.store.sets.count, 1, "the set is logged when recording stops")
+        XCTAssertNil(engine.store.sets.first?.reps)
+        XCTAssertTrue(engine.maxLine.contains("How many reps?"))
+        XCTAssertEqual(engine.phase, .ready)
+
+        await engine.handle("12")
+        XCTAssertEqual(engine.store.sets.first?.reps, 12)
+        XCTAssertEqual(engine.store.sets.first?.summary, "Banana: 12 reps.")
+        done(engine)
+    }
+
+    func testStartRecordingWithNoMoveIsFreestyle() async {
+        let engine = makeEngine()
+        await engine.handle("ok start recording")
+
+        XCTAssertEqual(engine.plan?.name, "Freestyle")
+        XCTAssertEqual(engine.plan?.mode, .open)
+        XCTAssertEqual(engine.phase, .active)
+        XCTAssertTrue(engine.maxLine.contains("Recording. Set 1"))
+
+        await engine.handle("stop recording")
+
+        XCTAssertEqual(engine.store.sets.count, 1)
+        XCTAssertEqual(engine.store.sets.first?.exercise, "Freestyle")
+        XCTAssertGreaterThanOrEqual(engine.store.sets.first?.durationSeconds ?? 0, 1)
+        XCTAssertEqual(engine.phase, .ready)
         done(engine)
     }
 

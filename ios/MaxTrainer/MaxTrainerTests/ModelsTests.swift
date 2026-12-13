@@ -5,6 +5,7 @@ final class ModelsTests: XCTestCase {
 
     func testSpokenDuration() {
         XCTAssertEqual(WorkoutSet.spokenDuration(0), "0 seconds")
+        XCTAssertEqual(WorkoutSet.spokenDuration(1), "1 second")
         XCTAssertEqual(WorkoutSet.spokenDuration(30), "30 seconds")
         XCTAssertEqual(WorkoutSet.spokenDuration(60), "one minute")
         XCTAssertEqual(WorkoutSet.spokenDuration(90), "1 minute 30 seconds")
@@ -76,9 +77,13 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(reps.spoken, "12 Push-Ups")
         XCTAssertEqual(reps.shortLabel, "12 reps")
 
-        let open = ExercisePlan(name: "Burpees", mode: .reps(target: nil), setsRemaining: 1)
-        XCTAssertEqual(open.spoken, "Burpees")
-        XCTAssertEqual(open.shortLabel, "reps")
+        let freestyle = ExercisePlan(name: "Freestyle", mode: .open, setsRemaining: 1)
+        XCTAssertEqual(freestyle.spoken, "Freestyle")
+        XCTAssertEqual(freestyle.shortLabel, "recording")
+
+        let openReps = ExercisePlan(name: "Burpees", mode: .reps(target: nil), setsRemaining: 1)
+        XCTAssertEqual(openReps.spoken, "Burpees")
+        XCTAssertEqual(openReps.shortLabel, "reps")
     }
 
     func testAbsProgram() {

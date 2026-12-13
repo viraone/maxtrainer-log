@@ -152,19 +152,35 @@ final class WorkoutLogStore: ObservableObject {
             let gh = GitHubService(settings: settings)
             var remote = try await gh.fetch()
             var list = remote.json["workouts"] as? [[String: Any]] ?? []
-            var added: [WorkoutSet] = [], updated: [WorkoutSet] = []
+            var added: [WorkoutSet] = [], updated: [WorkoutSet] = [], videoUpdated: [WorkoutSet] = []
             for s in batch {
                 let key = "\(s.timestamp)|\(s.exercise)"
                 if let i = list.firstIndex(where: { "\($0["timestamp"] ?? "")|\($0["exercise"] ?? "")" == key }) {
                     var e = list[i]
                     var changed = false
+                    var gotVideo = false
                     if let v = s.video, ((e["video"] as? [String: Any])?["path"] as? String) != v.path {
                         e["video"] = v.json
                         changed = true
+                        gotVideo = true
                     }
                     if (e["cues"] as? [Any] ?? []).isEmpty, !s.cues.isEmpty { e["cues"] = s.cues; changed = true }
                     if (e["improvements"] as? [Any] ?? []).isEmpty, !s.improvements.isEmpty { e["improvements"] = s.improvements; changed = true }
-                    if changed { list[i] = e; updated.append(s) }
+                    // A set can sync before its rep count arrives (stop-recording asks after the camera is off).
+                    if let reps = s.reps, (e["reps"] as? Int) != reps { e["reps"] = reps; changed = true }
+                    if let duration = s.durationSeconds, (e["duration_seconds"] as? Int) != duration {
+                        e["duration_seconds"] = duration
+                        changed = true
+                    }
+                    if let setNumber = s.setNumber, (e["set_number"] as? Int) != setNumber {
+                        e["set_number"] = setNumber
+                        changed = true
+                    }
+                    if changed {
+                        list[i] = e
+                        updated.append(s)
+                        if gotVideo { videoUpdated.append(s) }
+                    }
                 } else {
                     list.append(s.remoteJSON)
                     added.append(s)
@@ -172,7 +188,13 @@ final class WorkoutLogStore: ObservableObject {
             }
             if !added.isEmpty || !updated.isEmpty {
                 remote.json["workouts"] = list
-                try await gh.put(remote, message: Self.commitMessage(added: added, updated: updated))
+                let message: String
+                if added.isEmpty, videoUpdated.isEmpty {
+                    message = "Update \(updated.count) \(updated.count == 1 ? "set" : "sets")"
+                } else {
+                    message = Self.commitMessage(added: added, updated: updated)
+                }
+                try await gh.put(remote, message: message)
             }
             // A video attached while we were talking to GitHub still needs its own push.
             for i in sets.indices {
